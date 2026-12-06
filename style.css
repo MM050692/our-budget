@@ -1086,6 +1086,51 @@ h3 { font-weight: 680; }
 .statementActions button { padding: 10px 13px; font-size: 9px; }
 
 .moneyToolsCard { margin-top: 12px; padding: 15px; border: 1px solid rgba(0,0,0,.025); border-radius: 22px; background: rgba(255,255,255,.9); box-shadow: 0 1px 2px rgba(0,0,0,.025); }
+.moneyCheckPanel { margin-top: 12px; padding: 15px; border: 1px solid rgba(220,229,223,.86); border-radius: 22px; background: rgba(255,255,255,.9); box-shadow: 0 5px 18px rgba(31,68,56,.035); }
+.moneyCheckHead { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.moneyCheckHead > div:first-child { min-width: 0; }
+.moneyCheckHead > div:first-child > span { color: var(--purple); font-size: 8px; font-weight: 800; letter-spacing: .1em; }
+.moneyCheckHead h2 { margin-top: 3px; font-size: 16px; }
+.moneyCheckHead p { margin: 3px 0 0; color: var(--muted); font-size: 9px; line-height: 1.4; }
+.moneyCheckTabs { flex: none; margin: 0; }
+.moneyCheckList { display: grid; gap: 8px; margin-top: 12px; }
+.moneyCheckItem { min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 17px; background: #f7f7f8; }
+.moneyCheckItemHead { min-width: 0; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.moneyCheckItemHead > div { min-width: 0; }
+.moneyCheckItemHead > div:first-child > span { color: var(--muted); font-size: 8px; }
+.moneyCheckItemHead h3 { margin-top: 2px; font-size: 13px; }
+.moneyCheckItemHead > div:last-child { flex: none; display: grid; gap: 2px; text-align: right; }
+.moneyCheckItemHead small { color: var(--muted); font-size: 7px; }
+.moneyCheckItemHead b { font-size: 14px; overflow-wrap: anywhere; }
+.accountEquation { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); margin-top: 10px; border-radius: 13px; background: white; overflow: hidden; }
+.accountEquation > div { min-width: 0; padding: 8px 7px; border-right: 1px solid var(--line); }
+.accountEquation > div:last-child { border-right: 0; }
+.accountEquation span, .accountEquation small { display: block; color: var(--muted); font-size: 7px; line-height: 1.25; }
+.accountEquation b { display: block; margin-top: 3px; font-size: 9px; overflow-wrap: anywhere; }
+.accountEquation small { margin-top: 3px; font-size: 6px; }
+.accountEquation .positive b { color: var(--green-2); }
+.accountEquation .negative b { color: var(--coral); }
+.moneyCheckActions { min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 9px; }
+.moneyCheckActions > span { min-width: 0; color: var(--muted); font-size: 7px; line-height: 1.35; }
+.moneyCheckActions > div { flex: none; display: flex; gap: 12px; }
+.moneyCheckWarning { padding: 10px 11px; border-radius: 13px; background: var(--sun-soft); color: #885a0a; font-size: 8px; line-height: 1.45; }
+.moneyCheckEmpty { display: grid; justify-items: start; gap: 6px; margin-top: 12px; padding: 15px; border-radius: 17px; background: #f7f7f8; }
+.moneyCheckEmpty b { font-size: 12px; }
+.moneyCheckEmpty span { color: var(--muted); font-size: 9px; line-height: 1.45; }
+.assetTrend { flex: none; padding: 5px 8px; border-radius: 999px; background: #ececef; color: var(--muted); font-size: 7px; font-style: normal; font-weight: 850; }
+.assetTrend.good { background: var(--mint); color: var(--green-2); }
+.assetTrend.bad { background: var(--coral-soft); color: var(--coral); }
+.assetPerformanceGrid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 1px; margin-top: 10px; border-radius: 13px; background: var(--line); overflow: hidden; }
+.assetPerformanceGrid > div { min-width: 0; padding: 9px; background: white; }
+.assetPerformanceGrid span, .assetPerformanceGrid small { display: block; color: var(--muted); font-size: 7px; }
+.assetPerformanceGrid b { display: block; margin-top: 3px; font-size: 10px; overflow-wrap: anywhere; }
+.assetPerformanceGrid small { margin-top: 3px; }
+.assetPerformanceGrid .good b, .assetCardChange.good { color: var(--green-2); }
+.assetPerformanceGrid .bad b, .assetCardChange.bad { color: var(--coral); }
+.assetUnitLine { margin: 8px 0 0; color: var(--muted); font-size: 7px; line-height: 1.4; }
+.assetPurchaseFields { display: grid; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 16px; background: #f7f7f8; }
+.optionalLabel { color: var(--muted); font-size: 8px; font-weight: 500; }
+.compactNote { padding: 9px 10px; font-size: 8px; }
 .moneyToolsHead span { color: var(--purple); font-size: 8px; font-weight: 800; letter-spacing: .1em; }
 .moneyToolsHead h3 { margin-top: 3px; }
 .moneyToolsHead p { margin: 3px 0 0; color: var(--muted); font-size: 9px; }
@@ -1471,6 +1516,15 @@ h3 { font-weight: 680; }
   .primary, .secondary { padding: 11px 13px; font-size: 11px; }
   .friendlyNote, .warningNote { padding: 9px 10px; font-size: 8px; }
   .moneyToolsGrid { grid-template-columns: 1fr 1fr; }
+  .moneyCheckPanel { padding: 12px; }
+  .moneyCheckHead { align-items: flex-start; }
+  .moneyCheckHead h2 { font-size: 14px; }
+  .moneyCheckHead p { max-width: 190px; }
+  .moneyCheckTabs button { padding: 7px 9px; font-size: 9px; }
+  .moneyCheckItem { padding: 10px; }
+  .accountEquation > div { padding: 7px 5px; }
+  .accountEquation b { font-size: 8px; }
+  .moneyCheckActions > div { gap: 9px; }
   .moneyBreakdownVisual { grid-template-columns: 1fr; }
   .moneyBreakdownDonut { margin: 0 auto; }
   .wealthPointStats { grid-template-columns: 1fr 1fr; }
@@ -1537,6 +1591,8 @@ h3 { font-weight: 680; }
   .todayBudgetGrid, .statementCustomRange { grid-template-columns: 1fr; }
   .statementEntry { grid-template-columns: 36px minmax(0, 1fr); }
   .statementEntry > strong { grid-column: 2; justify-self: start; }
+  .moneyCheckHead { display: grid; }
+  .moneyCheckTabs { justify-self: start; }
 }
 
 @media (prefers-reduced-motion: reduce) {

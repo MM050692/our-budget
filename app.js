@@ -58,6 +58,7 @@ let statementEmailRecipient = '';
 let statementEmailLastStatus = '';
 let currentPage = 'today';
 let wealthChartMode = 'actual';
+let moneyCheckMode = 'accounts';
 let timelineFilter = 'all';
 let cashflowDays = 30;
 let statementPeriod = 'month';
@@ -109,6 +110,18 @@ function normalizeState(raw) {
   for (const key of ['people', 'transactions', 'goals', 'debts', 'assets', 'accounts', 'recurring', 'contributions', 'snapshots', 'checkups', 'sinkingFunds', 'weeklyReviews']) {
     next[key] = Array.isArray(next[key]) ? next[key] : [];
   }
+  next.assets = next.assets.map(asset => {
+    const parsedCost = asset.costBasis == null || asset.costBasis === '' ? null : Number(asset.costBasis);
+    const costCurrency = CURRENCIES.includes(cleanCurrency(asset.costCurrency))
+      ? cleanCurrency(asset.costCurrency)
+      : CURRENCIES.includes(cleanCurrency(asset.currency)) ? cleanCurrency(asset.currency) : next.settings.base;
+    return {
+      ...asset,
+      costBasis: Number.isFinite(parsedCost) ? parsedCost : null,
+      costCurrency,
+      acquiredDate: String(asset.acquiredDate || '').slice(0, 10)
+    };
+  });
   next.prices = next.prices && typeof next.prices === 'object' ? next.prices : {};
   const sourceBudgets = input.budgets && typeof input.budgets === 'object' ? input.budgets : DEFAULT.budgets;
   next.budgets = Object.fromEntries(Object.entries(sourceBudgets).map(([category, value]) => [
@@ -1358,7 +1371,13 @@ async function loadRemote() {
   state.budgets = Object.fromEntries(budgets.map(row => [row.category, { amount: +row.amount, currency: cleanCurrency(row.currency) }]));
   state.goals = goals.map(row => ({ id: row.id, name: row.name, target: +row.target, saved: +row.saved, currency: cleanCurrency(row.currency), due: row.due_date || '', active: row.active !== false, createdAt: row.created_at || '', updatedAt: row.updated_at || '' }));
   state.debts = debts.map(row => ({ id: row.id, name: row.name, original: +row.original_amount, remaining: +row.remaining_amount, currency: cleanCurrency(row.currency), due: row.due_date || '', apr: +(row.annual_interest_rate || 0), minimum: +(row.minimum_payment || 0), paymentDay: row.payment_day || null, active: row.active !== false, createdAt: row.created_at || '', updatedAt: row.updated_at || '' }));
-  state.assets = assets.map(row => ({ id: row.id, name: row.name, type: row.asset_type, symbol: row.symbol || '', quantity: +row.quantity, currency: cleanCurrency(row.currency), manualValue: row.manual_value == null ? null : +row.manual_value, notes: row.notes || '', createdAt: row.created_at || '', updatedAt: row.updated_at || '' }));
+  state.assets = assets.map(row => ({
+    id: row.id, name: row.name, type: row.asset_type, symbol: row.symbol || '', quantity: +row.quantity,
+    currency: cleanCurrency(row.currency), manualValue: row.manual_value == null ? null : +row.manual_value,
+    costBasis: row.cost_basis == null ? null : +row.cost_basis,
+    costCurrency: cleanCurrency(row.cost_currency) || cleanCurrency(row.currency) || state.settings.base,
+    acquiredDate: row.acquired_date || '', notes: row.notes || '', createdAt: row.created_at || '', updatedAt: row.updated_at || ''
+  }));
   state.accounts = accounts.map(row => ({ id: row.id, name: row.name, type: row.account_type, currency: cleanCurrency(row.currency), openingBalance: +row.opening_balance, openingDate: row.opening_date, notes: row.notes || '', active: row.active !== false, createdAt: row.created_at || '', updatedAt: row.updated_at || '' }));
   state.recurring = recurring.map(row => ({ id: row.id, name: row.name, kind: row.kind, amount: +row.amount, currency: cleanCurrency(row.currency), category: row.category, paidBy: row.paid_by, accountId: row.account_id || '', day: row.day_of_month, note: row.note || '', active: row.active !== false, createdAt: row.created_at || '', updatedAt: row.updated_at || '' }));
   state.contributions = contributions.map(row => ({ id: row.id, goalId: row.goal_id, accountId: row.account_id || '', amount: +row.amount, currency: cleanCurrency(row.currency), date: row.date, note: row.note || '', createdAt: row.created_at || '', updatedAt: row.updated_at || '' }));
@@ -1440,6 +1459,34 @@ function accountBalanceNative(account) {
     .filter(transaction => transaction.date >= (account.openingDate || '0000-00-00'))
     .reduce((sum, transaction) => sum + accountDeltaNative(account, transaction), 0);
 }
+
+function accountActivityNative(account) {
+  const activity = {
+    opening: Number(account.openingBalance || 0), income: 0, spending: 0,
+    transferIn: 0, transferOut: 0, adjustments: 0, count: 0
+  };
+  state.transactions
+    .filter(transaction => transaction.date >= (account.openingDate || '0000-00-00') &&
+      (transaction.accountId === account.id || transaction.toAccountId === account.id))
+    .forEach(transaction => {
+      activity.count += 1;
+      if (transaction.type === 'transfer') {
+        if (transaction.accountId === account.id) activity.transferOut += Number(transaction.amount || 0);
+        else if (transaction.toAccountId === account.id) activity.transferIn += Number(transaction.toAmount || 0);
+        return;
+      }
+      if (transaction.accountId !== account.id) return;
+      const amount = Number(transaction.amount || 0);
+      if (transaction.category === 'Balance adjustment') {
+        activity.adjustments += transaction.type === 'income' ? amount : -amount;
+      } else if (transaction.type === 'income') activity.income += amount;
+      else if (transaction.type === 'expense') activity.spending += amount;
+    });
+  activity.transferNet = activity.transferIn - activity.transferOut;
+  activity.balance = activity.opening + activity.income - activity.spending + activity.transferNet + activity.adjustments;
+  return activity;
+}
+
 function accountBalanceUSD(account) { return usd(accountBalanceNative(account), account.currency); }
 function accountTypeLabel(type) { return type === 'bank' ? 'Bank account' : type === 'cash' ? 'Cash' : 'Mobile wallet'; }
 
@@ -1451,6 +1498,103 @@ function assetUSD(asset) {
   if (asset.type === 'metal') return (Number(asset.quantity) / 31.1034768) * price;
   if (asset.type === 'crypto') return Number(asset.quantity) * price;
   return 0;
+}
+
+function assetPerformance(asset) {
+  const marketAsset = ['metal', 'crypto'].includes(asset.type);
+  const currentKnown = !marketAsset || !!state.prices[asset.symbol]?.usd;
+  const currentUSD = currentKnown ? assetUSD(asset) : null;
+  const costKnown = asset.costBasis != null && Number.isFinite(Number(asset.costBasis));
+  const costCurrency = CURRENCIES.includes(asset.costCurrency) ? asset.costCurrency : (asset.currency || state.settings.base);
+  const costUSD = costKnown ? usd(asset.costBasis, costCurrency) : null;
+  const changeUSD = currentKnown && costKnown ? currentUSD - costUSD : null;
+  const percent = changeUSD == null || !(costUSD > .005) ? null : changeUSD / costUSD * 100;
+  return { currentKnown, currentUSD, costKnown, costCurrency, costUSD, changeUSD, percent };
+}
+
+function signedMoney(value, currency) {
+  const amount = Number(value || 0);
+  const sign = amount > .005 ? '+' : amount < -.005 ? '−' : '';
+  return `${sign}${money(Math.abs(amount), currency)}`;
+}
+
+function assetUnitComparison(asset) {
+  if (!['metal', 'crypto'].includes(asset.type) || !(Number(asset.quantity) > 0)) return '';
+  const performance = assetPerformance(asset);
+  if (!performance.costKnown || !performance.currentKnown) return '';
+  const boughtUnit = Number(asset.costBasis) / Number(asset.quantity);
+  const currentUnitUSD = asset.type === 'metal'
+    ? Number(state.prices[asset.symbol]?.usd || 0) / 31.1034768
+    : Number(state.prices[asset.symbol]?.usd || 0);
+  const currentUnit = fromUSD(currentUnitUSD, performance.costCurrency);
+  const unit = asset.type === 'metal' ? 'g' : asset.symbol;
+  return `Bought at ${money(boughtUnit, performance.costCurrency)} per ${esc(unit)} · now ${money(currentUnit, performance.costCurrency)} per ${esc(unit)}`;
+}
+
+function moneyCheckAccountsHtml() {
+  const accounts = activeAccounts();
+  if (!accounts.length) return '<div class="moneyCheckEmpty"><b>No accounts added yet</b><span>Add each bank, cash account or wallet with its real opening balance.</span><button class="secondary compact" onclick="openAccountForm()">＋ Add account</button></div>';
+  const unassigned = state.transactions.filter(transaction => !transaction.accountId && transaction.type !== 'transfer').length;
+  return `<div class="moneyCheckList">${accounts.map(account => {
+    const activity = accountActivityNative(account);
+    const transferText = activity.transferIn || activity.transferOut
+      ? `In ${money(activity.transferIn, account.currency)} · out ${money(activity.transferOut, account.currency)}`
+      : 'No transfers';
+    return `<article class="moneyCheckItem accountCheckItem">
+      <div class="moneyCheckItemHead"><div><span>${esc(accountTypeLabel(account.type))}</span><h3>${esc(account.name)}</h3></div><div><small>Calculated balance</small><b>${money(activity.balance, account.currency)}</b></div></div>
+      <div class="accountEquation" aria-label="How this account balance was calculated">
+        <div><span>Opening</span><b>${money(activity.opening, account.currency)}</b></div>
+        <div class="positive"><span>Money in</span><b>+${money(activity.income, account.currency)}</b></div>
+        <div class="negative"><span>Spending</span><b>−${money(activity.spending, account.currency)}</b></div>
+        <div><span>Transfers</span><b>${signedMoney(activity.transferNet, account.currency)}</b><small>${transferText}</small></div>
+        <div class="${activity.adjustments < -.005 ? 'negative' : activity.adjustments > .005 ? 'positive' : ''}"><span>Corrections</span><b>${signedMoney(activity.adjustments, account.currency)}</b></div>
+      </div>
+      <div class="moneyCheckActions"><span>${activity.count} linked record${activity.count === 1 ? '' : 's'} since ${esc(formatDate(account.openingDate))}</span><div><button class="linkBtn" onclick="openAccountStatement('${account.id}')">View statement</button><button class="linkBtn" onclick="reconcileAccount('${account.id}')">Correct balance</button></div></div>
+    </article>`;
+  }).join('')}${unassigned ? `<div class="moneyCheckWarning">${unassigned} older record${unassigned === 1 ? '' : 's'} ${unassigned === 1 ? 'is' : 'are'} not linked to an account. ${unassigned === 1 ? 'It' : 'They'} still affect Money available, but cannot appear in an account check.</div>` : ''}</div>`;
+}
+
+function moneyCheckAssetsHtml() {
+  if (!state.assets.length) return '<div class="moneyCheckEmpty"><b>No other assets added yet</b><span>Add gold, investments, crypto or property. Enter what you paid so Our DHAN can show whether it is growing or falling.</span><button class="secondary compact" onclick="openAssetForm()">＋ Add asset</button></div>';
+  return `<div class="moneyCheckList">${state.assets.map(asset => {
+    const performance = assetPerformance(asset);
+    const displayCurrency = performance.costCurrency;
+    const currentValue = performance.currentKnown ? money(fromUSD(performance.currentUSD, displayCurrency), displayCurrency) : 'Rate needed';
+    const costValue = performance.costKnown ? money(asset.costBasis, displayCurrency) : 'Not added';
+    const changeValue = performance.changeUSD == null ? '—' : signedMoney(fromUSD(performance.changeUSD, displayCurrency), displayCurrency);
+    const changeClass = performance.changeUSD > .005 ? 'good' : performance.changeUSD < -.005 ? 'bad' : 'neutral';
+    const status = !performance.costKnown ? 'Add purchase cost' : !performance.currentKnown ? 'Waiting for live rate' : performance.changeUSD > .005 ? 'Appreciating' : performance.changeUSD < -.005 ? 'Depreciating' : 'No change';
+    const percent = performance.percent == null ? '' : ` · ${performance.percent > 0 ? '+' : ''}${performance.percent.toFixed(1)}%`;
+    const unitLine = assetUnitComparison(asset);
+    return `<article class="moneyCheckItem assetCheckItem">
+      <div class="moneyCheckItemHead"><div><span>${esc(asset.type === 'manual' ? 'Other asset' : asset.type === 'metal' ? 'Precious metal' : asset.type === 'crypto' ? 'Crypto' : 'Legacy cash')}</span><h3>${esc(asset.name)}</h3></div><i class="assetTrend ${changeClass}">${esc(status)}</i></div>
+      <div class="assetPerformanceGrid">
+        <div><span>Bought for</span><b>${costValue}</b>${asset.acquiredDate ? `<small>${esc(formatDate(asset.acquiredDate))}</small>` : ''}</div>
+        <div><span>Current value</span><b>${currentValue}</b></div>
+        <div class="${changeClass}"><span>Gain / loss</span><b>${changeValue}${esc(percent)}</b></div>
+      </div>
+      ${unitLine ? `<p class="assetUnitLine">${unitLine}</p>` : ''}
+      <div class="moneyCheckActions"><span>${esc(marketLabel(asset))}</span><div><button class="linkBtn" onclick="openAssetForm('${asset.id}')">${performance.costKnown ? 'Edit asset' : 'Add purchase cost'}</button></div></div>
+    </article>`;
+  }).join('')}</div>`;
+}
+
+function renderMoneyCheck() {
+  const content = $('moneyCheckContent');
+  if (!content) return;
+  const accountsButton = $('moneyCheckAccountsButton');
+  const assetsButton = $('moneyCheckAssetsButton');
+  accountsButton?.classList.toggle('active', moneyCheckMode === 'accounts');
+  assetsButton?.classList.toggle('active', moneyCheckMode === 'assets');
+  accountsButton?.setAttribute('aria-selected', String(moneyCheckMode === 'accounts'));
+  assetsButton?.setAttribute('aria-selected', String(moneyCheckMode === 'assets'));
+  content.innerHTML = moneyCheckMode === 'assets' ? moneyCheckAssetsHtml() : moneyCheckAccountsHtml();
+}
+
+function setMoneyCheckMode(mode) {
+  if (!['accounts', 'assets'].includes(mode)) return;
+  moneyCheckMode = mode;
+  renderMoneyCheck();
 }
 
 function marketLabel(asset) {
@@ -3372,6 +3516,7 @@ function render() {
   $('actualChartButton').classList.toggle('active', wealthChartMode === 'actual');
   $('projectionChartButton').classList.toggle('active', wealthChartMode === 'projection');
   $('wealthChart').innerHTML = wealthChartMode === 'actual' ? actualChartHtml(metrics) : projectionChartHtml(metrics);
+  renderMoneyCheck();
 
   const accountCards = activeAccounts().map(account => {
     const native = accountBalanceNative(account);
@@ -3392,7 +3537,12 @@ function render() {
   $('assetList').innerHTML = state.assets.length ? state.assets.map(asset => {
     const value = assetUSD(asset);
     const missing = ['metal', 'crypto'].includes(asset.type) && !state.prices[asset.symbol];
-    return `<div class="assetCard"><div class="cardTop"><div><h3>${esc(asset.name)}</h3><div class="meta">${esc(marketLabel(asset))}${asset.notes ? ` · ${esc(asset.notes)}` : ''}</div>${asset.type === 'cash' ? '<div class="meta legacyNote">Legacy cash asset: move this to Accounts when convenient.</div>' : ''}${missing ? '<div class="meta">Waiting for a live price; excluded from total for now.</div>' : ''}</div><div class="value">${baseMoney(value)}</div></div><div class="cardActions"><button class="linkBtn" onclick="openAssetForm('${asset.id}')">Edit</button><button class="dangerLink" onclick="deleteAsset('${asset.id}')">Delete</button></div></div>`;
+    const performance = assetPerformance(asset);
+    const changeText = performance.changeUSD == null
+      ? 'Add purchase cost to see gain or loss'
+      : `${performance.changeUSD > .005 ? 'Up' : performance.changeUSD < -.005 ? 'Down' : 'No change'} ${baseMoney(Math.abs(performance.changeUSD))}${performance.percent == null ? '' : ` · ${Math.abs(performance.percent).toFixed(1)}%`}`;
+    const changeClass = performance.changeUSD > .005 ? 'good' : performance.changeUSD < -.005 ? 'bad' : '';
+    return `<div class="assetCard"><div class="cardTop"><div><h3>${esc(asset.name)}</h3><div class="meta">${esc(marketLabel(asset))}${asset.notes ? ` · ${esc(asset.notes)}` : ''}</div><div class="meta assetCardChange ${changeClass}">${esc(changeText)}</div>${asset.type === 'cash' ? '<div class="meta legacyNote">Legacy cash asset: move this to Accounts when convenient.</div>' : ''}${missing ? '<div class="meta">Waiting for a live price; excluded from total for now.</div>' : ''}</div><div class="value">${baseMoney(value)}</div></div><div class="cardActions"><button class="linkBtn" onclick="openAssetForm('${asset.id}')">${performance.costKnown ? 'Edit' : 'Add purchase cost'}</button><button class="dangerLink" onclick="deleteAsset('${asset.id}')">Delete</button></div></div>`;
   }).join('') : '<div class="card hint">No other assets yet. Bank balances belong in Accounts above.</div>';
   const suggestions = buildSuggestions(metrics, buckets);
   $('moneySuggestions').innerHTML = suggestions.map(([title, body], index) => `<div class="adviceCard"><span class="adviceNumber">${index + 1}</span><div><h3>${esc(title)}</h3><p>${esc(body)}</p></div></div>`).join('');
@@ -3916,6 +4066,11 @@ function openAssetForm(id = null) {
     <label id="assetQuantityLabel">Amount / quantity<input id="assetQuantity" type="number" step="0.00000001" min="0" value="${asset?.quantity ?? ''}"></label>
     <label id="assetCurrencyWrap">Currency<select id="assetCurrency">${currencyOptions(asset?.currency || state.settings.lastCurrency)}</select></label>
     <label id="assetManualWrap" class="hidden">Current total value<input id="assetManualValue" type="number" step="0.01" min="0" value="${asset?.manualValue ?? ''}"></label>
+    <div class="assetPurchaseFields">
+      <div class="fieldRow"><label>Total amount paid<input id="assetCostBasis" type="number" step="0.01" min="0" required value="${asset?.costBasis ?? ''}" placeholder="0 if it was a gift"></label><label>Paid in<select id="assetCostCurrency">${currencyOptions(asset?.costCurrency || (asset && !['metal', 'crypto'].includes(asset.type) ? asset.currency : state.settings.lastCurrency))}</select></label></div>
+      <label>Purchased on <span class="optionalLabel">optional</span><input id="assetAcquiredDate" type="date" max="${today()}" value="${asset?.acquiredDate || ''}"></label>
+      <div class="friendlyNote compactNote">This purchase cost stays fixed. Current value changes with your update or the live market rate, so the app can show appreciation or depreciation.</div>
+    </div>
     <label>Notes<input id="assetNotes" maxlength="200" value="${esc(asset?.notes || '')}" placeholder="Optional"></label>
     <button class="primary" type="submit">Save asset</button>
   </form>`);
@@ -3930,15 +4085,18 @@ function openAssetForm(id = null) {
       symbol: ['metal', 'crypto'].includes(type) ? $('assetSymbol').value : '',
       quantity: +$('assetQuantity').value || 0, currency: ['metal', 'crypto'].includes(type) ? 'USD' : $('assetCurrency').value,
       manualValue: type === 'manual' ? +$('assetManualValue').value : null,
+      costBasis: +$('assetCostBasis').value,
+      costCurrency: $('assetCostCurrency').value,
+      acquiredDate: $('assetAcquiredDate').value,
       notes: $('assetNotes').value.trim(), createdAt: asset?.createdAt || new Date().toISOString()
     };
     if (type !== 'manual' && !(item.quantity > 0)) { toast('Enter an amount or quantity greater than zero.'); return; }
     if (type === 'manual' && !(item.manualValue >= 0)) { toast('Enter the current value.'); return; }
-    if (!['metal', 'crypto'].includes(type)) rememberCurrency(item.currency);
+    rememberCurrency(item.costCurrency);
     const index = state.assets.findIndex(a => a.id === item.id);
     if (index >= 0) state.assets[index] = item;
     else state.assets.push(item);
-    await saveOperation({ action: 'upsert', table: 'assets', row: { id: item.id, household_id: householdId, user_id: currentUser.id, name: item.name, asset_type: item.type, symbol: item.symbol || null, quantity: item.quantity, currency: item.currency, manual_value: item.manualValue, notes: item.notes || null, updated_at: new Date().toISOString() } }, { message: 'Asset saved ✓' });
+    await saveOperation({ action: 'upsert', table: 'assets', row: { id: item.id, household_id: householdId, user_id: currentUser.id, name: item.name, asset_type: item.type, symbol: item.symbol || null, quantity: item.quantity, currency: item.currency, manual_value: item.manualValue, cost_basis: item.costBasis, cost_currency: item.costCurrency, acquired_date: item.acquiredDate || null, notes: item.notes || null, updated_at: new Date().toISOString() } }, { message: 'Asset saved ✓' });
     await refreshPrices(true);
     ensureTodaySnapshot();
   };
@@ -4886,7 +5044,10 @@ async function confirmBackupRestore() {
   addRestoreBatches(operations, 'assets', data.assets.map(item => ({
     id: item.id, household_id: householdId, user_id: currentUser.id, name: item.name, asset_type: item.type,
     symbol: item.symbol || null, quantity: Number(item.quantity || 0), currency: cleanCurrency(item.currency),
-    manual_value: item.manualValue == null ? null : Number(item.manualValue), notes: item.notes || null, updated_at: new Date().toISOString()
+    manual_value: item.manualValue == null ? null : Number(item.manualValue),
+    cost_basis: item.costBasis == null ? null : Number(item.costBasis),
+    cost_currency: cleanCurrency(item.costCurrency) || cleanCurrency(item.currency) || state.settings.base,
+    acquired_date: item.acquiredDate || null, notes: item.notes || null, updated_at: new Date().toISOString()
   })));
   const snapshotRows = data.snapshots.map(item => {
     const existing = state.snapshots.find(snapshot => snapshot.date === item.date);

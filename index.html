@@ -10,7 +10,7 @@
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <title>Our DHAN</title>
-  <link rel="stylesheet" href="style.css?v=9-19">
+  <link rel="stylesheet" href="style.css?v=9-20">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.4"></script>
   <script src="config.js"></script>
 </head>
@@ -145,6 +145,17 @@
           <button type="button" class="metricCard moneyMetricCard" onclick="openMoneyBreakdown('debt')"><span>Debt <i aria-hidden="true">›</i></span><b id="moneyDebt">MVR 0</b><small>What is included</small></button>
           <button type="button" class="metricCard moneyMetricCard" onclick="openMoneyBreakdown('spendable')"><span>Spendable after goals <i aria-hidden="true">›</i></span><b id="moneySpendable">MVR 0</b><small>How it is calculated</small></button>
         </div>
+
+        <section class="moneyCheckPanel" aria-labelledby="moneyCheckTitle">
+          <div class="moneyCheckHead">
+            <div><span>CROSS-CHECK</span><h2 id="moneyCheckTitle">Balances &amp; growth</h2><p>See exactly how every account balance and asset value was reached.</p></div>
+            <div class="chartTabs moneyCheckTabs" role="tablist" aria-label="Balance and asset checks">
+              <button id="moneyCheckAccountsButton" class="active" type="button" role="tab" onclick="setMoneyCheckMode('accounts')">Accounts</button>
+              <button id="moneyCheckAssetsButton" type="button" role="tab" onclick="setMoneyCheckMode('assets')">Assets</button>
+            </div>
+          </div>
+          <div id="moneyCheckContent" aria-live="polite"></div>
+        </section>
 
         <div class="moneyToolsCard">
           <div class="moneyToolsHead"><div><span>YOUR DATA</span><h3>Statements &amp; backup</h3><p>View, download or protect your complete household records.</p></div></div>
@@ -402,6 +413,6 @@
   <div id="toast" class="toast hidden" aria-live="polite"></div>
   <div id="confetti" class="confetti" aria-hidden="true"></div>
 
-  <script src="app.js?v=9-19"></script>
+  <script src="app.js?v=9-20"></script>
 </body>
 </html>

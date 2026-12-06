@@ -49,7 +49,7 @@ This file is the durable brief for future work. It records the decisions Dhani a
 
 - The household method is exactly **40–30–20–10**: 40% essentials, 30% debt, 20% future savings/goals/investments, 10% wants.
 - **Today** shows today’s income and spending, category budget remaining, safe-to-spend, regular items and a bold purple previous-month balance with a constructive next job.
-- **Money** combines account balances, other assets and the net-worth dashboard. It includes a live-rate refresh button, an explanation/list or pie view for each headline figure, account statements with daily running balances, a one-year trajectory and tappable wealth points with a summary of what changed.
+- **Money** combines account balances, other assets and the net-worth dashboard. Directly below the headline figures, a simple Accounts/Assets cross-check shows how every account balance was reached and whether every asset is appreciating or depreciating. It also includes a live-rate refresh button, an explanation/list or pie view for each headline figure, account statements with daily running balances, a one-year trajectory and tappable wealth points with a summary of what changed.
 - **Plan** keeps budgets, payday allocation, debt payoff, goals, emergency savings, sinking funds and recurring items simple and connected.
 - **Timeline** auto-populates from all relevant pages and includes a period-selectable statement of income and spending.
 - **Together** supports a short weekly/monthly money check, a shared win and one next action.
@@ -57,12 +57,14 @@ This file is the durable brief for future work. It records the decisions Dhani a
 ## Accounting invariants
 
 - Accounts are the source of current bank, cash and wallet balances. Salary is income flowing into an account—not the account balance itself.
+- Each account cross-check keeps opening balance, ordinary money in, ordinary spending, transfers and visible balance corrections separate. Its calculated balance must equal the account statement balance.
 - A normal income or spending record may be backdated before an account's tracking start. It remains visible in household history and reports but must not alter that account's opening or current running balance.
 - Transfers between owned accounts never count as income or spending and never change net worth.
 - Balance corrections remain visible and are excluded from income/spending reports.
 - Goal savings remain inside accounts and are marked reserved; never add the same cash to net worth twice.
 - Debt payments reduce linked cash and debt exactly once. Principal and interest remain distinguishable.
 - Market assets use explicit quantities/manual values and saved currency rates. A failed live-rate refresh must not erase the last known values.
+- Each asset keeps the total purchase cost, purchase currency and optional purchase date separately from current value. Gain/loss is calculated only when both cost and current value are known; missing live prices must never be shown as a loss.
 - Historical records are immutable in meaning. Fixes use visible edits/corrections; storage optimization must never discard raw history.
 - A deliberate owner-authorised clean reset increments the household data generation. Older cached or offline writes must be rejected so deleted records cannot silently return.
 
