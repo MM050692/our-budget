@@ -783,6 +783,31 @@ function nudgeInlineNumber(input, direction, units = 1) {
   haptic();
 }
 
+function bindSingleStepWheel(element, onStep) {
+  let gestureLocked = false;
+  let gestureTimer;
+  element.addEventListener('wheel', event => {
+    const delta = event.deltaY;
+    if (!delta || Math.abs(delta) < Math.abs(event.deltaX)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!gestureLocked) {
+      gestureLocked = true;
+      onStep(delta > 0 ? 1 : -1, event);
+    }
+    clearTimeout(gestureTimer);
+    gestureTimer = setTimeout(() => { gestureLocked = false; }, 160);
+  }, { passive: false });
+}
+
+function pulseInlineNumberWheel(shell) {
+  shell.classList.remove('wheelStepping');
+  void shell.offsetWidth;
+  shell.classList.add('wheelStepping');
+  clearTimeout(shell._wheelPulseTimer);
+  shell._wheelPulseTimer = setTimeout(() => shell.classList.remove('wheelStepping'), 190);
+}
+
 function updateInlineNumber(input) {
   const shell = input.closest('.inlineNumberWheel');
   if (!shell) return;
@@ -806,9 +831,14 @@ function enhanceNumberInput(input) {
   input.parentNode.insertBefore(shell, input);
   shell.innerHTML = '<div class="numberNudge numberAfter" role="button" tabindex="0" aria-label="Increase"></div>';
   shell.appendChild(input);
-  shell.insertAdjacentHTML('beforeend', '<div class="numberNudge numberBefore" role="button" tabindex="0" aria-label="Decrease"></div><small>Swipe vertically or tap the centre number to type the exact value.</small>');
-  shell.querySelector('.numberAfter').onclick = () => nudgeInlineNumber(input, 1);
-  shell.querySelector('.numberBefore').onclick = () => nudgeInlineNumber(input, -1);
+  shell.insertAdjacentHTML('beforeend', '<div class="numberNudge numberBefore" role="button" tabindex="0" aria-label="Decrease"></div><small>Swipe or scroll once for one step. Tap the centre number to type.</small>');
+  const stepNumber = direction => {
+    nudgeInlineNumber(input, direction);
+    pulseInlineNumberWheel(shell);
+  };
+  let suppressNumberClick = false;
+  shell.querySelector('.numberAfter').onclick = () => { if (!suppressNumberClick) stepNumber(1); };
+  shell.querySelector('.numberBefore').onclick = () => { if (!suppressNumberClick) stepNumber(-1); };
   shell.querySelectorAll('.numberNudge').forEach(control => control.onkeydown = event => {
     if (!['Enter', ' '].includes(event.key)) return;
     event.preventDefault();
@@ -819,15 +849,42 @@ function enhanceNumberInput(input) {
   shell.addEventListener('pointerup', event => {
     if (startY == null || event.target === input) { startY = null; return; }
     const distance = startY - event.clientY;
-    if (Math.abs(distance) > 18) nudgeInlineNumber(input, distance > 0 ? 1 : -1, Math.max(1, Math.round(Math.abs(distance) / 35)));
+    if (Math.abs(distance) > 18) {
+      suppressNumberClick = true;
+      stepNumber(distance > 0 ? 1 : -1);
+      setTimeout(() => { suppressNumberClick = false; }, 220);
+    }
     startY = null;
   });
-  shell.addEventListener('wheel', event => {
-    event.preventDefault();
-    nudgeInlineNumber(input, event.deltaY < 0 ? 1 : -1);
-  }, { passive: false });
+  shell.addEventListener('pointercancel', () => { startY = null; });
+  bindSingleStepWheel(shell, direction => stepNumber(direction > 0 ? -1 : 1));
   input.addEventListener('input', () => updateInlineNumber(input));
   updateInlineNumber(input);
+}
+
+function updateInlineOptionMagnification(rail, pointerY = null) {
+  const items = rail.querySelectorAll('.inlineOptionItem');
+  if (!items.length) return;
+  const step = inlineOptionStep(rail);
+  const railRect = rail.getBoundingClientRect();
+  const focusY = rail.scrollTop + (pointerY == null ? rail.clientHeight / 2 : Math.max(0, Math.min(rail.clientHeight, pointerY - railRect.top)));
+  items.forEach(item => {
+    const centre = item.offsetTop + item.offsetHeight / 2;
+    const distance = Math.abs(centre - focusY) / step;
+    const influence = Math.max(0, 1 - distance / 1.75) ** 2;
+    item.style.setProperty('--wheel-scale', (1 + influence * .18).toFixed(3));
+    item.style.zIndex = String(1 + Math.round(influence * 10));
+    item.classList.toggle('magnified', influence > .08);
+  });
+}
+
+function scheduleInlineOptionMagnification(rail, pointerY = null) {
+  rail._wheelPointerY = pointerY;
+  if (rail._wheelMagnifyFrame) return;
+  rail._wheelMagnifyFrame = requestAnimationFrame(() => {
+    rail._wheelMagnifyFrame = null;
+    updateInlineOptionMagnification(rail, rail._wheelPointerY);
+  });
 }
 
 function syncInlineOptionWheel(select, scroll = true) {
@@ -837,9 +894,11 @@ function syncInlineOptionWheel(select, scroll = true) {
   const index = Math.max(0, select.selectedIndex);
   rail.querySelectorAll('.inlineOptionItem').forEach((item, itemIndex) => {
     item.classList.toggle('active', itemIndex === index);
+    item.classList.toggle('nearActive', Math.abs(itemIndex - index) === 1);
     item.setAttribute('aria-selected', itemIndex === index ? 'true' : 'false');
   });
   if (scroll) requestAnimationFrame(() => rail.scrollTo({ top: index * inlineOptionStep(rail), behavior: 'smooth' }));
+  scheduleInlineOptionMagnification(rail);
 }
 
 function inlineOptionStep(rail) {
@@ -869,27 +928,95 @@ function buildInlineOptionWheel(select) {
     syncInlineOptionWheel(select, false);
     queueMicrotask(() => syncAllInlineControls());
   };
+  const centreSelected = (behavior = 'smooth') => rail.scrollTo({ top: Math.max(0, select.selectedIndex) * inlineOptionStep(rail), behavior });
   rail.onclick = event => {
+    if (rail._suppressOptionClick) return;
     const item = event.target.closest('.inlineOptionItem');
     if (!item) return;
     const index = Number(item.dataset.optionIndex);
     choose(index);
-    rail.scrollTo({ top: index * inlineOptionStep(rail), behavior: 'smooth' });
+    centreSelected();
   };
   let settleTimer;
   rail.addEventListener('scroll', () => {
+    scheduleInlineOptionMagnification(rail, rail._wheelPointerY);
     clearTimeout(settleTimer);
     settleTimer = setTimeout(() => choose(Math.round(rail.scrollTop / inlineOptionStep(rail))), 90);
   }, { passive: true });
+  bindSingleStepWheel(rail, (direction, event) => {
+    if (select.disabled) return;
+    rail._wheelPointerY = event.clientY || null;
+    choose(select.selectedIndex + direction);
+    centreSelected();
+    scheduleInlineOptionMagnification(rail, rail._wheelPointerY);
+  });
+  let dragStartY = null;
+  let dragPointerId = null;
+  let dragMoved = false;
+  let dragTapIndex = null;
+  rail.addEventListener('pointerdown', event => {
+    if (select.disabled || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    dragStartY = event.clientY;
+    dragPointerId = event.pointerId;
+    dragMoved = false;
+    dragTapIndex = Number(event.target.closest('.inlineOptionItem')?.dataset.optionIndex);
+    if (!Number.isInteger(dragTapIndex)) dragTapIndex = null;
+    rail._wheelPointerY = event.clientY;
+    rail.setPointerCapture?.(event.pointerId);
+    scheduleInlineOptionMagnification(rail, event.clientY);
+  });
+  rail.addEventListener('pointermove', event => {
+    rail._wheelPointerY = event.clientY;
+    scheduleInlineOptionMagnification(rail, event.clientY);
+    if (dragStartY == null || event.pointerId !== dragPointerId) return;
+    const dragY = Math.max(-42, Math.min(42, event.clientY - dragStartY));
+    if (Math.abs(dragY) > 4) {
+      dragMoved = true;
+      rail.classList.add('dragging');
+      rail.style.setProperty('--wheel-drag-y', `${dragY}px`);
+    }
+  });
+  const finishDrag = (event, cancelled = false) => {
+    if (dragStartY == null || event.pointerId !== dragPointerId) return;
+    const distance = dragStartY - event.clientY;
+    if (!cancelled && dragMoved && Math.abs(distance) > 18) {
+      rail._suppressOptionClick = true;
+      choose(select.selectedIndex + (distance > 0 ? 1 : -1));
+      centreSelected();
+      setTimeout(() => { rail._suppressOptionClick = false; }, 220);
+    } else if (!cancelled && !dragMoved && dragTapIndex != null) {
+      rail._suppressOptionClick = true;
+      choose(dragTapIndex);
+      centreSelected();
+      setTimeout(() => { rail._suppressOptionClick = false; }, 220);
+    }
+    rail.releasePointerCapture?.(event.pointerId);
+    dragStartY = null;
+    dragPointerId = null;
+    dragMoved = false;
+    dragTapIndex = null;
+    rail.classList.remove('dragging');
+    rail.style.setProperty('--wheel-drag-y', '0px');
+    setTimeout(() => rail.style.removeProperty('--wheel-drag-y'), 180);
+    scheduleInlineOptionMagnification(rail, event.pointerType === 'mouse' ? event.clientY : null);
+  };
+  rail.addEventListener('pointerup', event => finishDrag(event));
+  rail.addEventListener('pointercancel', event => finishDrag(event, true));
+  rail.addEventListener('pointerleave', () => {
+    if (dragStartY != null) return;
+    rail._wheelPointerY = null;
+    scheduleInlineOptionMagnification(rail);
+  });
   rail.onkeydown = event => {
     if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return;
     event.preventDefault();
     choose(select.selectedIndex + (event.key === 'ArrowDown' ? 1 : -1));
-    syncInlineOptionWheel(select);
+    centreSelected();
   };
   requestAnimationFrame(() => {
     rail.scrollTop = Math.max(0, select.selectedIndex) * inlineOptionStep(rail);
     syncInlineOptionWheel(select, false);
+    updateInlineOptionMagnification(rail);
   });
 }
 
