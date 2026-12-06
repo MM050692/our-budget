@@ -96,6 +96,29 @@ const trackingStartDate = () => state.settings.startDate || '';
 const entryDefaultDate = () => trackingStartDate() && today() < trackingStartDate() ? trackingStartDate() : today();
 const cleanCurrency = value => String(value || '').trim();
 const currencyOptions = selected => CURRENCIES.map(c => `<option${c === selected ? ' selected' : ''}>${c}</option>`).join('');
+const TEXT_SIZE_KEY = 'our_dhan_text_size_v1';
+const TEXT_SIZE_CHOICES = ['small', 'standard', 'large'];
+
+function renderTextSizeSettings() {
+  const selected = document.documentElement.dataset.textSize || 'small';
+  document.querySelectorAll('[data-text-size-choice]').forEach(button => {
+    const active = button.dataset.textSizeChoice === selected;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+}
+
+function applyTextSize(size, announce = false) {
+  const selected = TEXT_SIZE_CHOICES.includes(size) ? size : 'small';
+  document.documentElement.dataset.textSize = selected;
+  try { localStorage.setItem(TEXT_SIZE_KEY, selected); } catch (_error) { /* Per-device preference only. */ }
+  renderTextSizeSettings();
+  if (announce) toast(`${selected === 'small' ? 'Small' : selected === 'large' ? 'Large' : 'Default'} text selected`);
+}
+
+function setAppTextSize(size) { applyTextSize(size, true); }
+
+applyTextSize(storageGet(TEXT_SIZE_KEY) || 'small');
 
 function normalizeState(raw) {
   const input = raw || {};
@@ -3624,6 +3647,7 @@ function render() {
   renderStatementEmailSettings();
   renderDataSafetyStatus();
   renderPushReminderSettings();
+  renderTextSizeSettings();
   updateSakhiTourLauncher();
   queueMicrotask(() => syncAllInlineControls());
 }

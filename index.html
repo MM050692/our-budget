@@ -10,7 +10,7 @@
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <title>Our DHAN</title>
-  <link rel="stylesheet" href="style.css?v=9-20">
+  <link rel="stylesheet" href="style.css?v=9-21">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.4"></script>
   <script src="config.js"></script>
 </head>
@@ -342,6 +342,16 @@
           <button class="primary" type="submit">Save settings</button>
         </form>
 
+        <div class="settingsCard top displaySettingsCard">
+          <div class="settingsIcon textSizeIcon">Aa</div>
+          <div><h3>Text size</h3><p>Choose what feels comfortable on this phone. It is saved separately on each device.</p></div>
+          <div class="displaySizeControl" role="group" aria-label="Text size">
+            <button type="button" data-text-size-choice="small" onclick="setAppTextSize('small')">Small</button>
+            <button type="button" data-text-size-choice="standard" onclick="setAppTextSize('standard')">Default</button>
+            <button type="button" data-text-size-choice="large" onclick="setAppTextSize('large')">Large</button>
+          </div>
+        </div>
+
         <div id="reminderCard" class="settingsCard top reminderCard">
           <div class="settingsIcon">🔔</div>
           <div id="reminderCopy"><h3>Daily transaction reminders</h3><p>3:00 PM and 9:00 PM Maldives time on this phone.</p></div>
@@ -413,6 +423,6 @@
   <div id="toast" class="toast hidden" aria-live="polite"></div>
   <div id="confetti" class="confetti" aria-hidden="true"></div>
 
-  <script src="app.js?v=9-20"></script>
+  <script src="app.js?v=9-21"></script>
 </body>
 </html>

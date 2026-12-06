@@ -43,6 +43,8 @@ This file is the durable brief for future work. It records the decisions Dhani a
 - Phone entry is step-by-step. Spending order is: date → amount and currency → paid-from account → reason → who paid → optional short suggested note → save. Equivalent forms follow the same progressive pattern.
 - Manual numeric, currency, account, category/reason and person selection must use inline vertical up/down wheel-style controls. Do not use sideways swipe controls or large pop-up wheels.
 - Every wheel or trackpad gesture advances exactly one item regardless of device scroll speed. Visible options magnify smoothly under the pointer or finger and can be selected directly without first waiting for them to reach the centre highlight.
+- Wheel selectors hide the device's native scrollbar and use a soft centred track; ordinary page scrollbars stay slim, rounded and unobtrusive.
+- Settings offers Small, Default and Large text. Small is the first-use default, and the choice stays only on that device so Dhani and Sakhi can use different sizes without changing each other's phone.
 - Notes should offer a short category-based suggestion that the user can replace.
 
 ## Planning method and core screens

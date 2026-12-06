@@ -1,6 +1,6 @@
-const CACHE = 'our-dhan-v9-20';
+const CACHE = 'our-dhan-v9-21';
 const CORE = [
-  './', './index.html', './recovery.html', './style.css?v=9-20', './app.js?v=9-20', './config.js', './manifest.json',
+  './', './index.html', './recovery.html', './style.css?v=9-21', './app.js?v=9-21', './config.js', './manifest.json',
   './icon.svg', './icon-192.png', './icon-512.png', './apple-touch-icon.png',
   './shortcut-spend.png', './shortcut-income.png', './shortcut-transfer.png'
 ];
